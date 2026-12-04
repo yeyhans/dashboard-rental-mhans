@@ -27,11 +27,11 @@ export const uploadDocument = async (
     formData.append('documentType', documentType);
     formData.append('userId', userId);
 
-    // Use the Cloudflare worker endpoint for file upload
-    const workerUrl = import.meta.env.PUBLIC_CLOUDFLARE_WORKER_URL || 'https://rental-mhans-worker.your-subdomain.workers.dev';
-    const response = await fetch(`${workerUrl}/upload-file-only`, {
+    // The dashboard authenticates the admin cookie and calls the worker server-side.
+    const response = await fetch('/api/users/documents', {
       method: 'POST',
       body: formData,
+      credentials: 'same-origin',
     });
 
     if (!response.ok) {
@@ -156,47 +156,20 @@ export const uploadDocumentWithUpdate = async (
   userId: string,
   sessionToken?: string
 ): Promise<UploadResponse> => {
-  try {
-    // First upload the document
-    const uploadResult = await uploadDocument(file, documentType, userId);
-    
-    if (!uploadResult.success || !uploadResult.url) {
-      return uploadResult;
-    }
-
-    // Then update the user profile
-    const updateResult = await updateUserProfileWithDocument(userId, documentType, uploadResult.url, sessionToken);
-    
-    if (!updateResult.success) {
-      return {
-        success: false,
-        error: updateResult.error || 'Error al actualizar perfil'
-      };
-    }
-
-    return {
-      success: true,
-      url: uploadResult.url
-    };
-  } catch (error) {
-    console.error('Error in uploadDocumentWithUpdate:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Error desconocido'
-    };
-  }
+  // Kept for existing create/edit callers; upload and profile update now run together on the server.
+  return uploadDocument(file, documentType, userId);
 };
 
 /**
  * Validate file before upload
  */
 export const validateDocumentFile = (file: File): { valid: boolean; error?: string } => {
-  // Check file size (5MB max)
-  const maxSize = 5 * 1024 * 1024; // 5MB
+  // Leave room for multipart overhead below the hosting request limit.
+  const maxSize = 4 * 1024 * 1024;
   if (file.size > maxSize) {
     return {
       valid: false,
-      error: 'El archivo es demasiado grande. Máximo 5MB permitido.'
+      error: 'El archivo es demasiado grande. Máximo 4MB permitido.'
     };
   }
 

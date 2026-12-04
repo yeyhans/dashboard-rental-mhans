@@ -251,7 +251,7 @@ const DocumentUploadSection = ({
 
       <div className="bg-muted/50 p-3 rounded-lg">
         <ul className="text-xs text-muted-foreground space-y-1">
-          <li>Formatos: JPEG, PNG, WebP, PDF — Máximo 5MB por archivo</li>
+          <li>Formatos: JPEG, PNG, WebP, PDF — Máximo 4MB por archivo</li>
           {!isEditMode && pendingFiles.size > 0 && (
             <li className="text-amber-400">
               Los documentos se subirán automáticamente al crear el usuario.
