@@ -134,7 +134,8 @@ describe("renderTransactionalEmail — environment (H-4)", () => {
       nombre_cliente: "Ana",
     });
 
-    expect(html).toContain('src="https://dash.example.cl/logo-white.png"');
+    // "registro" has a dark header, so it needs the light-coloured mark.
+    expect(html).toContain('src="https://dash.example.cl/email-logo-dark.png"');
     // D1-d: the customer site serves the sign-up page at /register (register.astro).
     expect(html).toContain('href="https://tienda.example.cl/register"');
     expect(html).not.toContain('/registro"');

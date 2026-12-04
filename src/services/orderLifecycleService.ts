@@ -20,6 +20,7 @@ import {
   type EmailOrder,
 } from "./transactionalEmailService";
 import { OrderService } from "./orderService";
+import { createWorkerAuthHeaders } from "../lib/emailWorkerService";
 
 /**
  * Side effects of an order entering a lifecycle stage, kept out of the API routes so every path
@@ -396,7 +397,9 @@ export class OrderLifecycleService {
    */
   static isStatusJump(previous: unknown, next: unknown): boolean {
     const to = canonicalStatus(next);
-    return isOrderStatus(previous) && to !== null && !canTransition(previous, to);
+    return (
+      isOrderStatus(previous) && to !== null && !canTransition(previous, to)
+    );
   }
 
   /**
@@ -513,7 +516,7 @@ export class OrderLifecycleService {
     const uploadResponse = await fetch(`${workerUrl}/upload-pdf-only`, {
       method: "POST",
       body: formData,
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...createWorkerAuthHeaders() },
       signal,
     });
     if (!uploadResponse.ok) {

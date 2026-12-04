@@ -93,6 +93,7 @@ const UserDocumentUpload = ({
               url_rut_anverso: user.url_rut_anverso,
               url_rut_reverso: user.url_rut_reverso,
               new_url_e_rut_empresa: user.new_url_e_rut_empresa,
+              url_firma: user.url_firma,
             }}
             onDocumentUploaded={handleDocumentUploaded}
           />

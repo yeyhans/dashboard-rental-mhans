@@ -20,22 +20,29 @@ import {
 import type { UserProfile } from "../../types/user";
 import { enhanceUser, getMissingFields, formatDate } from "./utils/userUtils";
 import {
+  ClientApprovalHint,
   ClientRequirementsChecklist,
   ClientValidationBadge,
   isFullyComplete,
   missingSummary,
 } from "./ClientValidation";
+import ApproveClientButton from "./ApproveClientButton";
 
 interface UserDetailsDialogProps {
   user: UserProfile | null;
   isOpen: boolean;
   onClose: () => void;
+  /** Needed to show the "Aprobar" action; without them the dialog is read-only. */
+  sessionToken?: string;
+  onUserUpdated?: (user: UserProfile) => void;
 }
 
 const UserDetailsDialog = ({
   user,
   isOpen,
   onClose,
+  sessionToken,
+  onUserUpdated,
 }: UserDetailsDialogProps) => {
   if (!user) return null;
 
@@ -118,6 +125,16 @@ const UserDetailsDialog = ({
                   {missingSummary(user)}
                 </p>
               )}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <ClientApprovalHint user={user} />
+                {sessionToken && onUserUpdated && (
+                  <ApproveClientButton
+                    user={user}
+                    sessionToken={sessionToken}
+                    onApproved={onUserUpdated}
+                  />
+                )}
+              </div>
             </div>
           </div>
 

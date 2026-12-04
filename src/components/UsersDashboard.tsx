@@ -241,7 +241,22 @@ const UsersDashboard = ({
         user.user_id === updatedUser.user_id ? updatedUser : user,
       ),
     );
+    setSelectedUser((current) =>
+      current && current.user_id === updatedUser.user_id ? updatedUser : current,
+    );
     toast.success("Usuario actualizado correctamente");
+  };
+
+  // After an admin approval the dialog already toasted; just refresh list + open ficha
+  const handleUserApproved = (updatedUser: UserProfile) => {
+    setAllUsers((prevUsers) =>
+      prevUsers.map((user) =>
+        user.user_id === updatedUser.user_id ? updatedUser : user,
+      ),
+    );
+    setSelectedUser((current) =>
+      current && current.user_id === updatedUser.user_id ? updatedUser : current,
+    );
   };
 
   // Handle user creation
@@ -409,6 +424,7 @@ const UsersDashboard = ({
             <UserCardView
               users={currentUsers}
               onUserUpdated={handleUserUpdated}
+              onUserApproved={handleUserApproved}
               onViewDetails={handleViewDetails}
               sessionToken={sessionToken}
             />
@@ -416,6 +432,7 @@ const UsersDashboard = ({
             <UserTableView
               users={currentUsers}
               onUserUpdated={handleUserUpdated}
+              onUserApproved={handleUserApproved}
               onViewDetails={handleViewDetails}
               sessionToken={sessionToken}
             />
@@ -443,6 +460,8 @@ const UsersDashboard = ({
         user={selectedUser}
         isOpen={!!selectedUser}
         onClose={handleCloseDetails}
+        sessionToken={sessionToken}
+        onUserUpdated={handleUserApproved}
       />
 
       {/* Orphaned Users Dialog */}

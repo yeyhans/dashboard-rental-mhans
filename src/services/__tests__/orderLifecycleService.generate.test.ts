@@ -80,6 +80,29 @@ describe("OrderLifecycleService.generateRentalContract", () => {
     generatePdfBuffer.mockReset();
   });
 
+  it("authenticates the worker upload with the shared secret", async () => {
+    vi.stubEnv("EMAIL_WORKER_SHARED_SECRET", "worker-secret");
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ success: true, url: "https://r2/c.pdf" }),
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await OrderLifecycleService.generateRentalContract(42);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://workers.example/upload-pdf-only",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer worker-secret",
+        }),
+      }),
+    );
+  });
+
   it("uploads the PDF and stores its URL on the order", async () => {
     const fetchSpy = vi.fn(
       async () =>

@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { requireRole } from "../../../../middleware/auth";
 import { SiteSettingsService } from "../../../../services/siteSettingsService";
+import { createWorkerAuthHeaders } from "../../../../lib/emailWorkerService";
 
 // POST /api/admin/site-settings/signature — multipart `file` (PNG or JPEG, <= 1 MB). Forwards the
 // image to the Cloudflare worker and stores the returned URL, cache-busted, as the legal
@@ -79,6 +80,7 @@ export const POST: APIRoute = requireRole("super_admin")(async (context) => {
     const response = await fetch(`${workerUrl}/upload-file-only`, {
       method: "POST",
       body: upload,
+      headers: createWorkerAuthHeaders(),
     });
     if (!response.ok) {
       console.error(

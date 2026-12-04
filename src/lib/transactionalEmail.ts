@@ -51,9 +51,9 @@ export interface TransactionalEmailData {
 export const BUSINESS_WHATSAPP_URL = "https://wa.me/56990818976";
 
 const DEFAULT_SITE_URL = "https://rental.mariohans.cl";
-const DEFAULT_DASHBOARD_URL = "https://dash-consolidado-mhans.vercel.app";
+const DEFAULT_DASHBOARD_URL = "https://dashboard.mariohans.cl";
 
-/** The two designs with a dark (#0A0A0A) header carry the white logo. */
+/** The two designs with a dark (#0A0A0A) header carry the light-coloured mark. */
 const DARK_HEADER: ReadonlySet<TransactionalEmailKey> = new Set([
   "registro",
   "contrato",
@@ -142,7 +142,12 @@ function defaults(
     import.meta.env.PUBLIC_FRONTEND_URL,
     DEFAULT_SITE_URL,
   );
-  const logo = DARK_HEADER.has(key) ? "logo-white.png" : "logo-black.png";
+  // Own email assets, trimmed and transparent. NOT `logo-*.png`: those are named backwards
+  // (`logo-white.png` is the black mark for white backgrounds, `logo-black.png` is a white mark on
+  // an opaque black box), so a dark header got an invisible black-on-black logo.
+  const logo = DARK_HEADER.has(key)
+    ? "email-logo-dark.png"
+    : "email-logo-light.png";
   return {
     logo_url: import.meta.env.EMAIL_LOGO_URL || `${dashboardOrigin}/${logo}`,
     whatsapp_url: BUSINESS_WHATSAPP_URL,

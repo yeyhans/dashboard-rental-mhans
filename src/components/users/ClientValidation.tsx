@@ -4,6 +4,7 @@ import { StatusBadge } from "../shared/StatusBadge";
 import type { BadgeTone } from "../shared/statusBadgeTones";
 import {
   clientValidationReport,
+  missingApprovalDocuments,
   VALIDATION_LABELS,
   type ClientProfileLike,
   type ClientValidation,
@@ -25,7 +26,9 @@ export function toProfileLike(user: UserProfile): ClientProfileLike {
     rutFrontUrl: user.url_rut_anverso,
     rutBackUrl: user.url_rut_reverso,
     signatureUrl: user.url_firma,
-    companyErutUrl: user.new_url_e_rut_empresa ?? user.url_empresa_erut,
+    companyErutUrl: user.new_url_e_rut_empresa?.trim()
+      ? user.new_url_e_rut_empresa
+      : user.url_empresa_erut,
     termsAccepted: Boolean(user.terminos_aceptados),
   };
 }
@@ -85,5 +88,32 @@ export function ClientRequirementsChecklist({ user }: { user: UserProfile }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The admin can approve any client that is not yet `validado`. */
+export function canApprove(user: UserProfile): boolean {
+  return validationReport(user).status !== "validado";
+}
+
+/**
+ * Tells the admin whether the client can be approved right now: ready when every document is on
+ * file (only the contract/terms are pending), otherwise which document blocks the approval.
+ */
+export function ClientApprovalHint({ user }: { user: UserProfile }) {
+  if (!canApprove(user)) return null;
+  const missing = missingApprovalDocuments(toProfileLike(user));
+  if (missing.length === 0) {
+    return (
+      <p className="text-sm font-medium text-emerald-700">
+        Listo para aprobar: están todos los documentos; falta generar el
+        contrato y aceptar los términos.
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      Para aprobar falta: {missing.join(", ")}.
+    </p>
   );
 }

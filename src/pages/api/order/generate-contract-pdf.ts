@@ -6,6 +6,7 @@ import React from "react";
 import { ContractDocument } from "../../../lib/pdf/components/contract/ContractDocument";
 import type { OrderPdfData as BudgetDocumentData } from "../../../lib/pdf/core/types";
 import { generatePdfBuffer } from "../../../lib/pdf/core/pdfService";
+import { createWorkerAuthHeaders } from "../../../lib/emailWorkerService";
 import {
   formatDateDDMMAAAA,
   getOrderStatusInSpanish,
@@ -329,6 +330,7 @@ export const POST: APIRoute = withAuth(async ({ request }) => {
               body: formData,
               headers: {
                 Accept: "application/json",
+                ...createWorkerAuthHeaders(),
               },
             },
           );
