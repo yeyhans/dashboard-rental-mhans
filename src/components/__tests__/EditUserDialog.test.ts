@@ -40,3 +40,12 @@ describe("EditUserDialog RUT validation", () => {
     expect(source).toMatch(/=== RUT_ERROR_MESSAGE/);
   });
 });
+
+describe("EditUserDialog approval hint (S5)", () => {
+  it("shows the approval readiness next to the documents so an upload is reflected", () => {
+    expect(source).toMatch(/<ClientApprovalHint user=\{user\} \/>/);
+    expect(source.indexOf("<DocumentUploadSection")).toBeLessThan(
+      source.indexOf("<ClientApprovalHint"),
+    );
+  });
+});

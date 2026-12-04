@@ -70,6 +70,22 @@ export function missingDocuments(
   return requiredDocuments(profile).filter((field) => !profile[field]);
 }
 
+/**
+ * Documents an admin needs on file before approving a client (approval generates the contract,
+ * which embeds the signature and the identity documents). Spanish labels, in the order the contract
+ * flow asks for them; the company e-RUT only applies to companies.
+ */
+export function missingApprovalDocuments(profile: ClientProfileLike): string[] {
+  const spec: Array<[string, string | null]> = [
+    ["cédula (anverso)", profile.rutFrontUrl],
+    ["cédula (reverso)", profile.rutBackUrl],
+    ["firma", profile.signatureUrl],
+  ];
+  if (profile.tipoCliente === "empresa")
+    spec.push(["e-RUT de la empresa", profile.companyErutUrl]);
+  return spec.filter(([, url]) => !url).map(([label]) => label);
+}
+
 /** Every requirement a client must meet to be `validado`. */
 export type ClientRequirementKey =
   | "terms"

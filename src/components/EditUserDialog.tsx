@@ -24,6 +24,7 @@ import { Separator } from "./ui/separator";
 import { toast } from "sonner";
 import type { UserProfile } from "../types/user";
 import { Edit, Save, X, Loader2 } from "lucide-react";
+import { ClientApprovalHint } from "./users/ClientValidation";
 import DocumentUploadSection from "./users/DocumentUploadSection";
 import type { DocumentType } from "../lib/documentUploadService";
 import { useControllableOpen } from "./shared/useControllableOpen";
@@ -574,6 +575,9 @@ const EditUserDialog = ({
                 onUserUpdated(updatedUser);
               }}
             />
+            <div className="mt-3">
+              <ClientApprovalHint user={user} />
+            </div>
           </div>
 
           <DialogFooter className="gap-2">

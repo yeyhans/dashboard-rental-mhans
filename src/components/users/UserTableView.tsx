@@ -21,6 +21,7 @@ import { ClientValidationBadge, missingSummary } from "./ClientValidation";
 import EditUserDialog from "../EditUserDialog";
 import UserDocumentUpload from "./UserDocumentUpload";
 import RegenerateContractDialog from "./RegenerateContractDialog";
+import ApproveClientButton from "./ApproveClientButton";
 import {
   isRowDialogOpen,
   openRowDialog,
@@ -33,6 +34,8 @@ interface UserTableViewProps {
   onUserUpdated: (user: UserProfile) => void;
   onViewDetails: (user: UserProfile) => void;
   sessionToken: string;
+  /** After an admin approval; falls back to `onUserUpdated`. */
+  onUserApproved?: (user: UserProfile) => void;
 }
 
 const UserTableView = ({
@@ -40,6 +43,7 @@ const UserTableView = ({
   onUserUpdated,
   onViewDetails,
   sessionToken,
+  onUserApproved,
 }: UserTableViewProps) => {
   // D-18: tracked once per view, not once per dialog, so the dialogs can be rendered outside
   // `DropdownMenuContent` (see `rowDialogState.ts`).
@@ -98,6 +102,11 @@ const UserTableView = ({
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex gap-2 justify-end">
+                    <ApproveClientButton
+                      user={user}
+                      sessionToken={sessionToken}
+                      onApproved={onUserApproved ?? onUserUpdated}
+                    />
                     <Button
                       variant="outline"
                       size="sm"

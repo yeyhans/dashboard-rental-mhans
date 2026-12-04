@@ -16,7 +16,7 @@ Engram mirror `odd/admin-approve-client/tasks`. Dashboard only; no DB migration,
 
 ## Tasks
 
-- T1 — S4 — extract contract generate+upload into a service that throws on upload failure; endpoint returns error — commit: pending
+- T1 — S4 — extract contract generate+upload into a service that throws on upload failure; endpoint returns error — commit: a813254 (done; service API `generateUserContract(userId, userData, {uploadToR2})`, `UserContractError`)
 - T2 — S2, S3, S5 — approve endpoint + ClientApprovalService + "Aprobar" button + status refresh — commit: pending
 - T3 — S1-S5 — independent verify (Risk item 2: new admin-guarded write endpoint) — pending
 

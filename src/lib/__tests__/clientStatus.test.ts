@@ -6,6 +6,7 @@ import {
   clientValidation,
   clientValidationReport,
   REQUIREMENT_LABELS,
+  missingApprovalDocuments,
   missingDocuments,
   requiredDocuments,
   type ClientProfileLike,
@@ -274,5 +275,26 @@ describe("clientValidationReport — matriz", () => {
       ["idFront", true],
       ["idBack", true],
     ]);
+  });
+});
+
+describe("missingApprovalDocuments", () => {
+  it("is empty when cédula and firma are on file (contract not needed)", () => {
+    expect(missingApprovalDocuments(profile({ contractUrl: null }))).toEqual([]);
+  });
+
+  it("lists cédula and firma gaps in order", () => {
+    expect(
+      missingApprovalDocuments(
+        profile({ rutFrontUrl: null, rutBackUrl: null, signatureUrl: null }),
+      ),
+    ).toEqual(["cédula (anverso)", "cédula (reverso)", "firma"]);
+  });
+
+  it("asks for the e-RUT only from companies", () => {
+    expect(missingApprovalDocuments(profile({ companyErutUrl: null }))).toEqual([]);
+    expect(
+      missingApprovalDocuments(profile({ tipoCliente: "empresa", companyErutUrl: null })),
+    ).toEqual(["e-RUT de la empresa"]);
   });
 });
