@@ -78,7 +78,7 @@ describe('ClientApprovalService.approve', () => {
     const [userId, userData, options] = generateUserContract.mock.calls[0];
     expect(userId).toBe(42);
     expect(userData.terminos_aceptados).toBe(true);
-    expect(options).toEqual({ uploadToR2: true });
+    expect(options).toEqual({ uploadToR2: true, persist: 'contract-only' });
   });
 
   it('maps a UserContractError to 502 with its Spanish message', async () => {

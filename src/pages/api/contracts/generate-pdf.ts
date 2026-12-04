@@ -149,6 +149,29 @@ export const POST: APIRoute = async (context) => {
       error,
     );
 
+    // Render/validity failures keep the response the endpoint had before the T1 extraction.
+    if (error instanceof UserContractError && error.code === "render_failed") {
+      const cause = (error as { cause?: unknown }).cause;
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "Error interno al generar contrato PDF",
+          error: `PDF generation failed: ${cause instanceof Error ? cause.message : "Unknown error"}`,
+        }),
+        { status: 500, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (error instanceof UserContractError && error.code === "invalid_pdf") {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "PDF generado es inválido",
+          error: "Generated content is not a valid PDF",
+        }),
+        { status: 500, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
     if (error instanceof UserContractError) {
       return new Response(
         JSON.stringify({

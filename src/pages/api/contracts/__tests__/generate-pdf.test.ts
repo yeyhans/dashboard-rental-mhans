@@ -16,6 +16,7 @@ vi.mock("../../../../lib/supabase", () => ({
 vi.mock("../../../../lib/pdf/core/pdfService", () => ({
   generatePdfBuffer: vi.fn(async () => Buffer.from("%PDF-1.7 fake")),
 }));
+import { generatePdfBuffer } from "../../../../lib/pdf/core/pdfService";
 
 const authMock = vi.hoisted(() => ({ authorized: false }));
 vi.mock("../../../../lib/serverApiAuth", () => ({
@@ -42,7 +43,12 @@ vi.mock("@supabase/supabase-js", () => ({
     from: () => ({
       update: (data: unknown) => {
         dbMock.update(data);
-        return { eq: async (...a: unknown[]) => (dbMock.eq(...a), { error: null }) };
+        return {
+          eq: (...a: unknown[]) => (
+            dbMock.eq(...a),
+            { select: async () => ({ data: [{ user_id: 7 }], error: null }) }
+          ),
+        };
       },
     }),
   }),
@@ -84,11 +90,12 @@ describe("contract PDF generation authorization", () => {
       terminos_aceptados: true,
     };
 
+    let callCount = 0;
     async function call() {
       const { POST } = await import("../generate-pdf");
       const request = new Request("https://dashboard.mariohans.cl/api/contracts/generate-pdf", {
         method: "POST",
-        headers: { "X-API-Key": "k" },
+        headers: { "X-API-Key": "k", "cf-connecting-ip": `10.0.0.${++callCount}` },
         body: JSON.stringify({ userData }),
       });
       const response = await POST({ request } as never);
@@ -112,6 +119,34 @@ describe("contract PDF generation authorization", () => {
       expect(body.contractUrl).toBeUndefined();
       expect(dbMock.update).not.toHaveBeenCalled();
       expect(emailMock.sendToCustomer).not.toHaveBeenCalled();
+    });
+
+    it("keeps the pre-T1 500 contract when rendering throws", async () => {
+      vi.mocked(generatePdfBuffer).mockRejectedValueOnce(new Error("boom render"));
+      const { response, body } = await call();
+      expect(response.status).toBe(500);
+      expect(body).toEqual({
+        success: false,
+        message: "Error interno al generar contrato PDF",
+        error: "PDF generation failed: boom render",
+      });
+      expect(dbMock.update).not.toHaveBeenCalled();
+    });
+
+    it("keeps the pre-T1 500 contract when the PDF is invalid", async () => {
+      vi.mocked(generatePdfBuffer).mockResolvedValueOnce(Buffer.from("not a pdf"));
+      const { response, body } = await call();
+      expect(response.status).toBe(500);
+      expect(body).toEqual({
+        success: false,
+        message: "PDF generado es inválido",
+        error: "Generated content is not a valid PDF",
+      });
+    });
+
+    it("answers 502 for worker upload failures", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));
+      expect((await call()).response.status).toBe(502);
     });
 
     it("returns non-2xx when the worker returns an invalid URL", async () => {

@@ -160,16 +160,31 @@ export const uploadDocumentWithUpdate = async (
   return uploadDocument(file, documentType, userId);
 };
 
+/** Image formats the contract PDF can embed as the signature. */
+export const SIGNATURE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
+
 /**
  * Validate file before upload
  */
-export const validateDocumentFile = (file: File): { valid: boolean; error?: string } => {
+export const validateDocumentFile = (
+  file: File,
+  documentType?: DocumentType,
+): { valid: boolean; error?: string } => {
   // Leave room for multipart overhead below the hosting request limit.
   const maxSize = 4 * 1024 * 1024;
   if (file.size > maxSize) {
     return {
       valid: false,
       error: 'El archivo es demasiado grande. Máximo 4MB permitido.'
+    };
+  }
+
+  // The contract renderer (react-pdf <Image>) can only draw PNG/JPEG, so a firma in PDF or WebP
+  // would upload fine and then break contract generation.
+  if (documentType === 'firma' && !SIGNATURE_MIME_TYPES.includes(file.type)) {
+    return {
+      valid: false,
+      error: 'La firma debe ser una imagen PNG o JPEG.'
     };
   }
 

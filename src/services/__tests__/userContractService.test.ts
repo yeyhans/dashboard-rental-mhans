@@ -13,13 +13,24 @@ vi.mock("../../lib/pdf/components/contract/UserContractDocument", () => ({
   UserContractDocument: () => null,
 }));
 
-const db = vi.hoisted(() => ({ update: vi.fn(), eq: vi.fn(), error: null as unknown }));
+const db = vi.hoisted(() => ({
+  update: vi.fn(),
+  eq: vi.fn(),
+  select: vi.fn(),
+  error: null as unknown,
+  rows: [{ user_id: 7 }] as unknown[],
+}));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: () => ({
       update: (d: unknown) => {
         db.update(d);
-        return { eq: async (...a: unknown[]) => (db.eq(...a), { error: db.error }) };
+        return {
+          eq: (...a: unknown[]) => (
+            db.eq(...a),
+            { select: async (cols: string) => (db.select(cols), { data: db.rows, error: db.error }) }
+          ),
+        };
       },
     }),
   }),
@@ -33,7 +44,9 @@ describe("generateUserContract", () => {
   beforeEach(() => {
     db.update.mockClear();
     db.eq.mockClear();
+    db.select.mockClear();
     db.error = null;
+    db.rows = [{ user_id: 7 }];
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -82,5 +95,31 @@ describe("generateUserContract", () => {
     expect(r.contractUrl).toBeNull();
     expect(f).not.toHaveBeenCalled();
     expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it("throws profile_update_failed when the update matched zero rows", async () => {
+    db.rows = [];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ url: "https://r2.example/c.pdf" })));
+    await expect(generateUserContract(7, userData)).rejects.toMatchObject({ code: "profile_update_failed" });
+    expect(db.select).toHaveBeenCalledWith("user_id");
+  });
+
+  it("with persist 'contract-only' writes exactly the contract url, terms=true and updated_at", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ url: "https://r2.example/c.pdf" })));
+    const full = { ...userData, url_firma: "https://old/firma.png", url_rut_anverso: "https://old/a.pdf" };
+    await generateUserContract(7, full, { persist: "contract-only" });
+    expect(db.update).toHaveBeenCalledTimes(1);
+    const written = db.update.mock.calls[0][0];
+    expect(Object.keys(written).sort()).toEqual(["terminos_aceptados", "updated_at", "url_user_contrato"]);
+    expect(written.url_user_contrato).toBe("https://r2.example/c.pdf");
+    expect(written.terminos_aceptados).toBe(true);
+  });
+
+  it("with persist 'contract-only' also fails on zero updated rows", async () => {
+    db.rows = [];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ url: "https://r2.example/c.pdf" })));
+    await expect(generateUserContract(7, userData, { persist: "contract-only" })).rejects.toMatchObject({
+      code: "profile_update_failed",
+    });
   });
 });

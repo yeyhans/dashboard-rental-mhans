@@ -62,10 +62,10 @@ describe('POST /api/users/[id]/approve', () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid id with 400', async () => {
-    const res = await call('abc');
+  it.each(['abc', '42.0', '4.2e1', '42x', '0', '-1', '042', ''])('rejects id %j with 400', async (id) => {
+    const res = await call(id);
     expect(res.status).toBe(400);
-    expect((await res.json()).success).toBe(false);
+    expect(await res.json()).toEqual({ success: false, error: 'ID de usuario inválido' });
     expect(approve).not.toHaveBeenCalled();
   });
 

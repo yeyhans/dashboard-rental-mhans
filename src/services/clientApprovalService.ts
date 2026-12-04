@@ -55,7 +55,7 @@ export class ClientApprovalService {
       const { contractUrl } = await generateUserContract(
         userId,
         { ...user, terminos_aceptados: true },
-        { uploadToR2: true },
+        { uploadToR2: true, persist: "contract-only" },
       );
       if (!isUrl(contractUrl)) {
         throw new ClientApprovalError(

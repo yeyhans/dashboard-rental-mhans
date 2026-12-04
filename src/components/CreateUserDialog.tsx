@@ -221,6 +221,9 @@ const CreateUserDialog = ({
                 case "e_rut_empresa":
                   newUser.new_url_e_rut_empresa = uploadResult.url;
                   break;
+                case "firma":
+                  newUser.url_firma = uploadResult.url;
+                  break;
               }
             } else {
               toast.warning(`No se pudo subir ${getDocumentTypeName(docType)}`);

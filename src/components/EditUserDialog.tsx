@@ -558,6 +558,7 @@ const EditUserDialog = ({
                 url_rut_anverso: user.url_rut_anverso,
                 url_rut_reverso: user.url_rut_reverso,
                 new_url_e_rut_empresa: user.new_url_e_rut_empresa,
+                url_firma: user.url_firma,
               }}
               onDocumentUploaded={(docType: DocumentType, url: string) => {
                 const updatedUser = { ...user };
@@ -570,6 +571,9 @@ const EditUserDialog = ({
                     break;
                   case "e_rut_empresa":
                     updatedUser.new_url_e_rut_empresa = url;
+                    break;
+                  case "firma":
+                    updatedUser.url_firma = url;
                     break;
                 }
                 onUserUpdated(updatedUser);

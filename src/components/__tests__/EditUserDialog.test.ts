@@ -49,3 +49,10 @@ describe("EditUserDialog approval hint (S5)", () => {
     );
   });
 });
+
+describe("EditUserDialog firma (S5)", () => {
+  it("passes url_firma to the upload section and reflects an uploaded firma", () => {
+    expect(source).toMatch(/url_firma: user\.url_firma/);
+    expect(source).toMatch(/case "firma":\s*updatedUser\.url_firma = url/);
+  });
+});

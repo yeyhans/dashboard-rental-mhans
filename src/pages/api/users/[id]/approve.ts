@@ -8,8 +8,9 @@ function json(body: unknown, status: number): Response {
 
 /** Admin approval: generate the contract and accept terms. Role gating (operators 403) lives in withAuth. */
 export const POST: APIRoute = withAuth(async (context) => {
-  const userId = Number(context.params.id);
-  if (!Number.isInteger(userId) || userId <= 0) {
+  const rawId = String(context.params.id ?? '');
+  const userId = Number(rawId);
+  if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(userId)) {
     return json({ success: false, error: 'ID de usuario inválido' }, 400);
   }
   try {

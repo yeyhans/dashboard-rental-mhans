@@ -45,13 +45,36 @@ describe('authenticated user document upload', () => {
     ['rut_anverso', 'url_rut_anverso'], ['rut_reverso', 'url_rut_reverso'],
     ['e_rut_empresa', 'new_url_e_rut_empresa'], ['firma', 'url_firma'],
   ])('uploads and saves %s server-side', async (type, field) => {
-    expect(await UserDocumentService.upload(form(type))).toBe(url);
+    const file = type === 'firma'
+      ? new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'firma.png', { type: 'image/png' })
+      : undefined;
+    expect(await UserDocumentService.upload(form(type, '42', file))).toBe(url);
     const [target, init] = fetchMock.mock.calls[0];
     expect(target).toBe('https://worker.test/upload-file-only');
     expect(init.headers.get('Authorization')).toBe('Bearer server-secret');
     expect(init.headers.has('Content-Type')).toBe(false);
     expect(init.body.get('userId')).toBe('42');
     expect(updateUser).toHaveBeenCalledWith(42, { [field]: url });
+  });
+  it.each([
+    new File(['%PDF-1.7'], 'firma.pdf', { type: 'application/pdf' }),
+    new File(['RIFF....WEBPVP8 '], 'firma.webp', { type: 'image/webp' }),
+    new File(['<svg/>'], 'firma.png', { type: 'image/png' }),
+  ])('rejects a firma that is not a real PNG/JPEG before contacting the worker', async (file) => {
+    await expect(UserDocumentService.upload(form('firma', '42', file))).rejects.toMatchObject({
+      status: 400,
+      message: 'La firma debe ser una imagen PNG o JPEG.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+  it.each([
+    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), 'image/png'],
+    [new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]), 'image/jpeg'],
+  ])('uploads a firma %#', async (bytes, type) => {
+    const file = new File([bytes], 'firma', { type });
+    expect(await UserDocumentService.upload(form('firma', '42', file))).toBe(url);
+    expect(updateUser).toHaveBeenCalledWith(42, { url_firma: url });
   });
   it('resolves auth_uid before naming and updating the document', async () => {
     const id = '12345678-1234-1234-1234-123456789abc';

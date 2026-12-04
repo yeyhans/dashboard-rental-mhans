@@ -32,6 +32,13 @@ export class UserContractError extends Error {
 export interface GenerateUserContractOptions {
   /** Upload to R2 through the worker and persist the profile. Default true. */
   uploadToR2?: boolean;
+  /**
+   * What to write to the profile after a successful upload. `"full"` (default, "Regenerar
+   * contrato") also saves the allowlisted profile fields in `userData`. `"contract-only"`
+   * writes just `url_user_contrato`, `terminos_aceptados = true` and `updated_at`, so an
+   * approval never replays a stale profile snapshot over a concurrent edit.
+   */
+  persist?: "full" | "contract-only";
 }
 
 export interface GenerateUserContractResult {
@@ -58,6 +65,14 @@ const PROFILE_FIELDS = [
   "url_rut_anverso", "url_rut_reverso", "url_firma", "url_empresa_erut",
   "new_url_e_rut_empresa",
 ] as const;
+
+function buildContractOnlyUpdate(contractUrl: string) {
+  return {
+    url_user_contrato: contractUrl,
+    terminos_aceptados: true,
+    updated_at: new Date().toISOString(),
+  };
+}
 
 function buildProfileUpdate(userData: Record<string, any>, contractUrl: string) {
   const updateData: Record<string, any> = {
@@ -172,11 +187,19 @@ export async function generateUserContract(
       import.meta.env.PUBLIC_SUPABASE_URL!,
       import.meta.env.SUPABASE_SERVICE_ROLE_KEY!,
     );
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("user_profiles")
-      .update(buildProfileUpdate(userData, contractUrl))
-      .eq("user_id", parseInt(String(userId)));
+      .update(
+        options.persist === "contract-only"
+          ? buildContractOnlyUpdate(contractUrl)
+          : buildProfileUpdate(userData, contractUrl),
+      )
+      .eq("user_id", parseInt(String(userId)))
+      .select("user_id");
     if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error("No profile row was updated");
+    }
   } catch (error) {
     console.error(`${ctx} profile update failed:`, error);
     throw new UserContractError(

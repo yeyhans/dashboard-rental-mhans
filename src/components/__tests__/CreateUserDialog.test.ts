@@ -40,3 +40,9 @@ describe("CreateUserDialog RUT validation", () => {
     expect(source).toMatch(/error === RUT_ERROR_MESSAGE|=== RUT_ERROR_MESSAGE/);
   });
 });
+
+describe("CreateUserDialog firma (S5)", () => {
+  it("stores an uploaded firma on the created user", () => {
+    expect(source).toMatch(/case "firma":\s*newUser\.url_firma = uploadResult\.url/);
+  });
+});

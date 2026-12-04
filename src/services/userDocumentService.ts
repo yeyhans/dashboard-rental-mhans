@@ -12,6 +12,17 @@ const DOCUMENT_FIELDS = {
 const MAX_BYTES = 4 * 1024 * 1024;
 const MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
 
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+
+async function isPngOrJpeg(file: File): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, PNG_MAGIC.length).arrayBuffer());
+  const starts = (magic: number[]) => magic.every((byte, i) => head[i] === byte);
+  if (file.type === 'image/png') return starts(PNG_MAGIC);
+  if (file.type === 'image/jpeg' || file.type === 'image/jpg') return starts(JPEG_MAGIC);
+  return false;
+}
+
 export class UserDocumentError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -35,6 +46,10 @@ export class UserDocumentService {
     }
     if (typeof documentType !== 'string' || !Object.hasOwn(DOCUMENT_FIELDS, documentType)) {
       throw new UserDocumentError('Tipo de documento inválido.', 400);
+    }
+    // The contract renderer can only embed PNG/JPEG, so check the declared type and the real bytes.
+    if (documentType === 'firma' && !(await isPngOrJpeg(file))) {
+      throw new UserDocumentError('La firma debe ser una imagen PNG o JPEG.', 400);
     }
     if (typeof userId !== 'string' || !userId) {
       throw new UserDocumentError('ID de usuario inválido.', 400);

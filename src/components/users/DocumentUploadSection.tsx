@@ -16,6 +16,7 @@ import {
   uploadDocumentWithUpdate,
   validateDocumentFile,
   getDocumentTypeName,
+  SIGNATURE_MIME_TYPES,
   type DocumentType,
 } from '../../lib/documentUploadService';
 
@@ -23,6 +24,7 @@ interface DocumentUrls {
   url_rut_anverso?: string | null;
   url_rut_reverso?: string | null;
   new_url_e_rut_empresa?: string | null;
+  url_firma?: string | null;
 }
 
 interface DocumentUploadSectionProps {
@@ -47,6 +49,11 @@ const BASE_DOCUMENTS: DocumentInfo[] = [
   { type: 'rut_reverso', label: 'RUT Reverso (Cédula reverso)' },
 ];
 
+const FIRMA_DOCUMENT: DocumentInfo = {
+  type: 'firma',
+  label: 'Firma (imagen PNG o JPEG)',
+};
+
 const EMPRESA_DOCUMENT: DocumentInfo = {
   type: 'e_rut_empresa',
   label: 'E-RUT Empresa',
@@ -58,6 +65,7 @@ function getDocumentUrl(type: DocumentType, urls?: DocumentUrls): string | null 
     case 'rut_anverso': return urls.url_rut_anverso || null;
     case 'rut_reverso': return urls.url_rut_reverso || null;
     case 'e_rut_empresa': return urls.new_url_e_rut_empresa || null;
+    case 'firma': return urls.url_firma || null;
     default: return null;
   }
 }
@@ -79,6 +87,7 @@ const DocumentUploadSection = ({
   const documents: DocumentInfo[] = [
     ...BASE_DOCUMENTS,
     ...(tipoCliente === 'empresa' ? [EMPRESA_DOCUMENT] : []),
+    FIRMA_DOCUMENT,
   ];
 
   // Limpiar e_rut_empresa si cambia de empresa a natural
@@ -92,7 +101,7 @@ const DocumentUploadSection = ({
   }, [tipoCliente]);
 
   const handleFileSelect = async (docType: DocumentType, file: File) => {
-    const validation = validateDocumentFile(file);
+    const validation = validateDocumentFile(file, docType);
     if (!validation.valid) {
       toast.error(validation.error);
       return;
@@ -235,7 +244,7 @@ const DocumentUploadSection = ({
             <input
               ref={(el) => (fileInputRefs.current[doc.type] = el)}
               type="file"
-              accept="image/*,.pdf"
+              accept={doc.type === 'firma' ? SIGNATURE_MIME_TYPES.filter((t) => t !== 'image/jpg').join(',') : 'image/*,.pdf'}
               onChange={(e) => handleFileInputChange(doc.type, e)}
               className="hidden"
             />
@@ -251,7 +260,7 @@ const DocumentUploadSection = ({
 
       <div className="bg-muted/50 p-3 rounded-lg">
         <ul className="text-xs text-muted-foreground space-y-1">
-          <li>Formatos: JPEG, PNG, WebP, PDF — Máximo 4MB por archivo</li>
+          <li>Formatos: JPEG, PNG, WebP, PDF — Máximo 4MB por archivo (la firma solo PNG o JPEG)</li>
           {!isEditMode && pendingFiles.size > 0 && (
             <li className="text-amber-400">
               Los documentos se subirán automáticamente al crear el usuario.
