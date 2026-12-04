@@ -22,6 +22,12 @@ function isUrl(value: unknown): value is string {
   }
 }
 
+/** First value that is not empty/whitespace, so a blank newer field never masks a legacy URL. */
+function firstNonBlank(...values: unknown[]): string | null {
+  const found = values.find((v) => typeof v === 'string' && v.trim());
+  return (found as string | undefined) ?? null;
+}
+
 function toProfileLike(user: Record<string, any>): ClientProfileLike {
   return {
     tipoCliente: user.tipo_cliente ?? null,
@@ -29,7 +35,7 @@ function toProfileLike(user: Record<string, any>): ClientProfileLike {
     rutFrontUrl: user.url_rut_anverso ?? null,
     rutBackUrl: user.url_rut_reverso ?? null,
     signatureUrl: user.url_firma ?? null,
-    companyErutUrl: user.new_url_e_rut_empresa ?? user.url_empresa_erut ?? null,
+    companyErutUrl: firstNonBlank(user.new_url_e_rut_empresa, user.url_empresa_erut),
     termsAccepted: Boolean(user.terminos_aceptados),
   };
 }

@@ -68,6 +68,24 @@ describe('ClientApprovalService.approve', () => {
     await expect(ClientApprovalService.approve(42)).resolves.toEqual({ url_user_contrato: contractUrl });
   });
 
+  it.each(['', '  '])('falls back to url_empresa_erut when new_url_e_rut_empresa is blank (%j)', async (blank) => {
+    getUserById.mockResolvedValue({
+      ...fullProfile, tipo_cliente: 'empresa', new_url_e_rut_empresa: blank, url_empresa_erut: 'https://m/legacy.pdf',
+    });
+    await expect(ClientApprovalService.approve(42)).resolves.toEqual({ url_user_contrato: contractUrl });
+    expect(generateUserContract).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers 400 listing the e-RUT when both company e-RUT fields are blank', async () => {
+    getUserById.mockResolvedValue({
+      ...fullProfile, tipo_cliente: 'empresa', new_url_e_rut_empresa: ' ', url_empresa_erut: '',
+    });
+    const error = await rejection(ClientApprovalService.approve(42));
+    expect(error.status).toBe(400);
+    expect(error.message).toContain('e-RUT');
+    expect(generateUserContract).not.toHaveBeenCalled();
+  });
+
   it('does not ask a natural person for the e-RUT', async () => {
     await ClientApprovalService.approve(42);
     expect(generateUserContract).toHaveBeenCalledTimes(1);

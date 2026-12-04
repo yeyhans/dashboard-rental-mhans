@@ -26,7 +26,9 @@ export function toProfileLike(user: UserProfile): ClientProfileLike {
     rutFrontUrl: user.url_rut_anverso,
     rutBackUrl: user.url_rut_reverso,
     signatureUrl: user.url_firma,
-    companyErutUrl: user.new_url_e_rut_empresa ?? user.url_empresa_erut,
+    companyErutUrl: user.new_url_e_rut_empresa?.trim()
+      ? user.new_url_e_rut_empresa
+      : user.url_empresa_erut,
     termsAccepted: Boolean(user.terminos_aceptados),
   };
 }

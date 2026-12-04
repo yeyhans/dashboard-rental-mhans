@@ -132,3 +132,10 @@ describe("isFullyComplete", () => {
     expect(isFullyComplete(makeUser({ url_user_contrato: null }))).toBe(false);
   });
 });
+
+describe("company e-RUT fallback", () => {
+  it("uses the legacy url_empresa_erut when the new field is blank", () => {
+    const user = makeUser({ tipo_cliente: "empresa", new_url_e_rut_empresa: "", url_empresa_erut: "https://m/e.pdf" } as Partial<UserProfile>);
+    expect(missingSummary(user)).not.toContain("e-rut");
+  });
+});
