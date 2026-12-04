@@ -1,26 +1,29 @@
-import type { APIRoute } from 'astro';
-import React from 'react';
-import { BudgetDocument } from '../../../lib/pdf/components/budget/BudgetDocument';
-import type { BudgetDocumentData } from '../../../lib/pdf/core/types';
-import { generatePdfBuffer } from '../../../lib/pdf/core/pdfService';
-import { buildBudgetDocumentData } from '../../../lib/pdf/mappers/budgetData';
-import { SiteSettingsService } from '../../../services/siteSettingsService';
-import { DEFAULT_SETTINGS } from '../../../lib/siteSettings';
-import { sendEmailViaWorker } from '../../../lib/emailWorkerService';
-import { budgetUploadFields } from '../../../lib/budgetUpload';
-import { isFrontendApiKeyOrAdmin } from '../../../lib/serverApiAuth';
+import type { APIRoute } from "astro";
+import React from "react";
+import { BudgetDocument } from "../../../lib/pdf/components/budget/BudgetDocument";
+import type { BudgetDocumentData } from "../../../lib/pdf/core/types";
+import { generatePdfBuffer } from "../../../lib/pdf/core/pdfService";
+import { buildBudgetDocumentData } from "../../../lib/pdf/mappers/budgetData";
+import { SiteSettingsService } from "../../../services/siteSettingsService";
+import { DEFAULT_SETTINGS } from "../../../lib/siteSettings";
+import {
+  createWorkerAuthHeaders,
+  sendEmailViaWorker,
+} from "../../../lib/emailWorkerService";
+import { budgetUploadFields } from "../../../lib/budgetUpload";
+import { isFrontendApiKeyOrAdmin } from "../../../lib/serverApiAuth";
 
 export function getBudgetEmailRequestId(request: Request): string {
-  return request.headers.get('X-Request-ID') || crypto.randomUUID();
+  return request.headers.get("X-Request-ID") || crypto.randomUUID();
 }
 
 export function logBudgetEmailFailure(
-  logger: Pick<Console, 'warn'>,
+  logger: Pick<Console, "warn">,
   requestId: string,
   event: string,
-  failureClass: string
+  failureClass: string,
 ) {
-  logger.warn('⚠️ Budget email delivery failed (non-critical)', {
+  logger.warn("⚠️ Budget email delivery failed (non-critical)", {
     requestId,
     event,
     failureClass,
@@ -32,120 +35,147 @@ export const POST: APIRoute = async (context) => {
   try {
     const routeRequestId = getBudgetEmailRequestId(request);
     if (!(await isFrontendApiKeyOrAdmin(context))) {
-      console.error('[POST /api/order/generate-budget-pdf] Solicitud no autorizada');
-      return new Response(JSON.stringify({ success: false, error: 'No autorizado' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json', 'X-Request-ID': routeRequestId }
-      });
+      console.error(
+        "[POST /api/order/generate-budget-pdf] Solicitud no autorizada",
+      );
+      return new Response(
+        JSON.stringify({ success: false, error: "No autorizado" }),
+        {
+          status: 401,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Request-ID": routeRequestId,
+          },
+        },
+      );
     }
 
-    console.log('🚀 Budget PDF generation API called');
-    
+    console.log("🚀 Budget PDF generation API called");
+
     const requestData = await request.json();
-    console.log('📋 Received order data:', {
+    console.log("📋 Received order data:", {
       order_id: requestData.order_id,
       customer_id: requestData.customer_id,
       has_billing_email: !!requestData.billing_email,
-      project_name: requestData.project_name
+      project_name: requestData.project_name,
     });
 
-    const { 
-      order_id: orderId, 
+    const {
+      order_id: orderId,
       customer_id,
       uploadToR2 = true,
-      sendEmail = false 
+      sendEmail = false,
     } = requestData;
 
     // Validate required fields
     if (!orderId || !customer_id) {
-      return new Response(JSON.stringify({
-        success: false,
-        message: 'Campos requeridos faltantes: order_id, customer_id'
-      }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "Campos requeridos faltantes: order_id, customer_id",
+        }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     }
 
     // Get order data from database
-    const { createClient } = await import('@supabase/supabase-js');
+    const { createClient } = await import("@supabase/supabase-js");
     const supabase = createClient(
       import.meta.env.PUBLIC_SUPABASE_URL!,
-      import.meta.env.SUPABASE_SERVICE_ROLE_KEY || import.meta.env.PUBLIC_SUPABASE_ANON_KEY!
+      import.meta.env.SUPABASE_SERVICE_ROLE_KEY ||
+        import.meta.env.PUBLIC_SUPABASE_ANON_KEY!,
     );
 
     const { data: orderData, error: orderError } = await supabase
-      .from('orders')
-      .select('*')
-      .eq('id', orderId)
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
       .single();
 
     if (orderError || !orderData) {
-      console.error('Error fetching order data:', orderError);
-      return new Response(JSON.stringify({
-        success: false,
-        message: 'Orden no encontrada'
-      }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json' }
-      });
+      console.error("Error fetching order data:", orderError);
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "Orden no encontrada",
+        }),
+        {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     }
 
     // Generate PDF using React-PDF (replaces Puppeteer)
-    console.log('📄 Generating PDF with React-PDF...');
+    console.log("📄 Generating PDF with React-PDF...");
 
     // Business settings (bank, representative, admin e-mail), resolved once per request.
     const settings = await SiteSettingsService.get();
     let pdfBuffer: Buffer;
     try {
       // Fetch customer RUT from user_profiles table
-      let customerRut = '';
+      let customerRut = "";
       if (orderData.customer_id) {
         const { data: customerProfile } = await supabase
-          .from('user_profiles')
-          .select('rut')
-          .eq('user_id', parseInt(orderData.customer_id))
+          .from("user_profiles")
+          .select("rut")
+          .eq("user_id", parseInt(orderData.customer_id))
           .single();
 
         if (!customerProfile) {
           // Try with auth_uid
           const { data: customerProfile2 } = await supabase
-            .from('user_profiles')
-            .select('rut')
-            .eq('auth_uid', orderData.customer_id)
+            .from("user_profiles")
+            .select("rut")
+            .eq("auth_uid", orderData.customer_id)
             .single();
 
-          customerRut = customerProfile2?.rut || '';
+          customerRut = customerProfile2?.rut || "";
         } else {
-          customerRut = customerProfile.rut || '';
+          customerRut = customerProfile.rut || "";
         }
       }
 
       // Map the order (+ profile RUT) to what the redesigned budget prints
-      const documentData: BudgetDocumentData = buildBudgetDocumentData(orderData, { rut: customerRut }, new Date(), settings);
+      const documentData: BudgetDocumentData = buildBudgetDocumentData(
+        orderData,
+        { rut: customerRut },
+        new Date(),
+        settings,
+      );
 
       // Generate PDF using React-PDF
       pdfBuffer = await generatePdfBuffer({
-        document: React.createElement(BudgetDocument, { data: documentData })
+        document: React.createElement(BudgetDocument, { data: documentData }),
       });
 
-      console.log('✅ PDF generated successfully with React-PDF, size:', pdfBuffer.byteLength);
+      console.log(
+        "✅ PDF generated successfully with React-PDF, size:",
+        pdfBuffer.byteLength,
+      );
     } catch (error) {
-      console.error('❌ PDF generation error:', error);
-      
+      console.error("❌ PDF generation error:", error);
+
       // Check if it's a timeout error
-      if (error instanceof Error && error.message.includes('timeout')) {
-        return new Response(JSON.stringify({
-          success: false,
-          message: 'La generación del PDF excedió el tiempo límite. Por favor, intente nuevamente.',
-          error: 'PDF generation timeout - Vercel free tier limit',
-          retry: true
-        }), {
-          status: 504,
-          headers: { 'Content-Type': 'application/json' }
-        });
+      if (error instanceof Error && error.message.includes("timeout")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message:
+              "La generación del PDF excedió el tiempo límite. Por favor, intente nuevamente.",
+            error: "PDF generation timeout - Vercel free tier limit",
+            retry: true,
+          }),
+          {
+            status: 504,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
       }
-      
+
       // Re-throw other errors to be caught by outer try-catch
       throw error;
     }
@@ -154,30 +184,42 @@ export const POST: APIRoute = async (context) => {
     const pdfUint8Array = new Uint8Array(pdfBuffer);
     const pdfHeader = pdfUint8Array.slice(0, 4);
     const pdfHeaderString = String.fromCharCode(...pdfHeader);
-    console.log('📄 PDF header check:', pdfHeaderString, '(should start with %PDF)');
-    
-    if (!pdfHeaderString.startsWith('%PDF')) {
-      console.error('❌ Invalid PDF content detected!');
-      console.log('First 100 bytes:', String.fromCharCode(...pdfUint8Array.slice(0, 100)));
-      return new Response(JSON.stringify({
-        success: false,
-        message: 'PDF generado es inválido',
-        error: 'Generated content is not a valid PDF'
-      }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
-      });
+    console.log(
+      "📄 PDF header check:",
+      pdfHeaderString,
+      "(should start with %PDF)",
+    );
+
+    if (!pdfHeaderString.startsWith("%PDF")) {
+      console.error("❌ Invalid PDF content detected!");
+      console.log(
+        "First 100 bytes:",
+        String.fromCharCode(...pdfUint8Array.slice(0, 100)),
+      );
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "PDF generado es inválido",
+          error: "Generated content is not a valid PDF",
+        }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     }
 
-    let finalPdfUrl = '';
+    let finalPdfUrl = "";
 
     // Upload to Cloudflare R2 if requested
     if (uploadToR2) {
-      console.log('☁️ Uploading PDF to Cloudflare R2...');
+      console.log("☁️ Uploading PDF to Cloudflare R2...");
 
       const cloudflareWorkerUrl = import.meta.env.PUBLIC_CLOUDFLARE_WORKER_URL;
       if (!cloudflareWorkerUrl) {
-        console.warn('⚠️ PUBLIC_CLOUDFLARE_WORKER_URL not configured, skipping R2 upload');
+        console.warn(
+          "⚠️ PUBLIC_CLOUDFLARE_WORKER_URL not configured, skipping R2 upload",
+        );
         // Will return base64 PDF if R2 upload is not configured
       } else {
         try {
@@ -185,85 +227,114 @@ export const POST: APIRoute = async (context) => {
           const formData = new FormData();
           // Named and stored as a budget (A-05): without `filePath` the worker files it under
           // `contracts/contract_<userId>_...`.
-          const upload = budgetUploadFields({ customerId: orderData.customer_id });
+          const upload = budgetUploadFields({
+            customerId: orderData.customer_id,
+          });
           const fileName = upload.fileName;
-          
+
           // Create blob with explicit PDF content type and proper buffer
-          const pdfBlob = new Blob([pdfBuffer], { 
-            type: 'application/pdf'
+          const pdfBlob = new Blob([pdfBuffer], {
+            type: "application/pdf",
           });
-          
-          console.log('📦 Blob created - size:', pdfBlob.size, 'type:', pdfBlob.type);
-          
-          formData.append('file', pdfBlob, fileName);
-          formData.append('userId', upload.userId);
-          formData.append('documentType', upload.documentType);
-          formData.append('filePath', upload.filePath);
-          
+
+          console.log(
+            "📦 Blob created - size:",
+            pdfBlob.size,
+            "type:",
+            pdfBlob.type,
+          );
+
+          formData.append("file", pdfBlob, fileName);
+          formData.append("userId", upload.userId);
+          formData.append("documentType", upload.documentType);
+          formData.append("filePath", upload.filePath);
+
           // Upload to Cloudflare Worker with proper headers
-          const uploadResponse = await fetch(`${cloudflareWorkerUrl}/upload-pdf-only`, {
-            method: 'POST',
-            body: formData,
-            headers: {
-              // Don't set Content-Type, let browser set it with boundary for multipart/form-data
-              'Accept': 'application/json'
-            }
-          });
+          const uploadResponse = await fetch(
+            `${cloudflareWorkerUrl}/upload-pdf-only`,
+            {
+              method: "POST",
+              body: formData,
+              headers: {
+                // Don't set Content-Type, let browser set it with boundary for multipart/form-data
+                Accept: "application/json",
+                // The worker requires the shared secret on every route (401 without it)
+                ...createWorkerAuthHeaders(),
+              },
+            },
+          );
 
-        if (uploadResponse.ok) {
-          const uploadResult = await uploadResponse.json();
-          console.log('📥 Upload response:', uploadResult);
-          if (uploadResult.success && (uploadResult.fileUrl || uploadResult.url)) {
-            finalPdfUrl = uploadResult.fileUrl || uploadResult.url;
-            console.log('✅ PDF uploaded to R2:', finalPdfUrl);
+          if (uploadResponse.ok) {
+            const uploadResult = await uploadResponse.json();
+            console.log("📥 Upload response:", uploadResult);
+            if (
+              uploadResult.success &&
+              (uploadResult.fileUrl || uploadResult.url)
+            ) {
+              finalPdfUrl = uploadResult.fileUrl || uploadResult.url;
+              console.log("✅ PDF uploaded to R2:", finalPdfUrl);
 
-            // Update order with budget PDF URL (append to history in new_pdf_on_hold_url)
-            console.log('💾 Updating order with budget PDF URL...');
-            const { createClient } = await import('@supabase/supabase-js');
-            const supabase = createClient(
-              import.meta.env.PUBLIC_SUPABASE_URL!,
-              import.meta.env.SUPABASE_SERVICE_ROLE_KEY || import.meta.env.PUBLIC_SUPABASE_ANON_KEY!
-            );
+              // Update order with budget PDF URL (append to history in new_pdf_on_hold_url)
+              console.log("💾 Updating order with budget PDF URL...");
+              const { createClient } = await import("@supabase/supabase-js");
+              const supabase = createClient(
+                import.meta.env.PUBLIC_SUPABASE_URL!,
+                import.meta.env.SUPABASE_SERVICE_ROLE_KEY ||
+                  import.meta.env.PUBLIC_SUPABASE_ANON_KEY!,
+              );
 
-            // Get current URL history to append new URL
-            const { data: currentOrder } = await supabase
-              .from('orders')
-              .select('new_pdf_on_hold_url')
-              .eq('id', orderId)
-              .single();
+              // Get current URL history to append new URL
+              const { data: currentOrder } = await supabase
+                .from("orders")
+                .select("new_pdf_on_hold_url")
+                .eq("id", orderId)
+                .single();
 
-            let updatedUrlHistory = finalPdfUrl;
-            if (currentOrder?.new_pdf_on_hold_url) {
-              // Append new URL to existing history, separated by comma
-              updatedUrlHistory = `${currentOrder.new_pdf_on_hold_url},${finalPdfUrl}`;
-              console.log('📝 Appending to existing URL history:', updatedUrlHistory);
+              let updatedUrlHistory = finalPdfUrl;
+              if (currentOrder?.new_pdf_on_hold_url) {
+                // Append new URL to existing history, separated by comma
+                updatedUrlHistory = `${currentOrder.new_pdf_on_hold_url},${finalPdfUrl}`;
+                console.log(
+                  "📝 Appending to existing URL history:",
+                  updatedUrlHistory,
+                );
+              } else {
+                console.log("📝 Creating new URL history:", updatedUrlHistory);
+              }
+
+              const { error: updateError } = await supabase
+                .from("orders")
+                .update({
+                  new_pdf_on_hold_url: updatedUrlHistory,
+                  date_modified: new Date().toISOString(),
+                })
+                .eq("id", orderId);
+
+              if (updateError) {
+                console.error(
+                  "⚠️ Failed to update order with budget PDF URL:",
+                  updateError,
+                );
+              } else {
+                console.log("✅ Order updated with budget PDF URL history");
+              }
             } else {
-              console.log('📝 Creating new URL history:', updatedUrlHistory);
-            }
-
-            const { error: updateError } = await supabase
-              .from('orders')
-              .update({ 
-                new_pdf_on_hold_url: updatedUrlHistory,
-                date_modified: new Date().toISOString()
-              })
-              .eq('id', orderId);
-
-            if (updateError) {
-              console.error('⚠️ Failed to update order with budget PDF URL:', updateError);
-            } else {
-              console.log('✅ Order updated with budget PDF URL history');
+              console.warn(
+                "⚠️ R2 upload succeeded but no fileUrl in response:",
+                uploadResult,
+              );
             }
           } else {
-            console.warn('⚠️ R2 upload succeeded but no fileUrl in response:', uploadResult);
+            console.error(
+              "❌ R2 upload failed:",
+              uploadResponse.status,
+              uploadResponse.statusText,
+            );
+            const errorText = await uploadResponse.text();
+            console.error("Error details:", errorText);
           }
-        } else {
-          console.error('❌ R2 upload failed:', uploadResponse.status, uploadResponse.statusText);
-          const errorText = await uploadResponse.text();
-          console.error('Error details:', errorText);
-        }
         } catch (uploadError) {
-          console.error('⚠️ R2 upload error (non-critical):', uploadError);
+          console.error("⚠️ R2 upload error (non-critical):", uploadError);
         }
       }
     }
@@ -273,33 +344,53 @@ export const POST: APIRoute = async (context) => {
     // and returned as `warning`.
     let emailWarning: string | undefined;
     if (sendEmail && (orderData.billing?.email || orderData.billing_email)) {
-      console.log('📧 Sending email notification...');
+      console.log("📧 Sending email notification...");
       try {
         // Prepare email data
-        const customerEmail = orderData.billing?.email || orderData.billing_email || '';
-        const customerFirstName = orderData.billing?.first_name || orderData.billing_first_name || '';
-        const customerLastName = orderData.billing?.last_name || orderData.billing_last_name || '';
+        const customerEmail =
+          orderData.billing?.email || orderData.billing_email || "";
+        const customerFirstName =
+          orderData.billing?.first_name || orderData.billing_first_name || "";
+        const customerLastName =
+          orderData.billing?.last_name || orderData.billing_last_name || "";
         const customerName = `${customerFirstName} ${customerLastName}`.trim();
-        const projectName = orderData.metadata?.order_proyecto || orderData.order_proyecto || 'Proyecto de Arriendo';
+        const projectName =
+          orderData.metadata?.order_proyecto ||
+          orderData.order_proyecto ||
+          "Proyecto de Arriendo";
         const orderId = orderData.id;
-        const totalAmount = orderData.metadata?.calculated_total || orderData.calculated_total?.toString() || '0';
+        const totalAmount =
+          orderData.metadata?.calculated_total ||
+          orderData.calculated_total?.toString() ||
+          "0";
 
         // Format currency
         const formatCLP = (amount: string | number) => {
-          const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-          return new Intl.NumberFormat('es-CL', {
-            style: 'currency',
-            currency: 'CLP',
+          const numAmount =
+            typeof amount === "string" ? parseFloat(amount) : amount;
+          return new Intl.NumberFormat("es-CL", {
+            style: "currency",
+            currency: "CLP",
             minimumFractionDigits: 0,
-            maximumFractionDigits: 0
+            maximumFractionDigits: 0,
           }).format(numAmount);
         };
 
         const formattedTotal = formatCLP(totalAmount);
-        const numJornadas = parseInt(orderData.metadata?.num_jornadas || orderData.num_jornadas?.toString() || '1');
-        const jornadasText = numJornadas === 1 ? 'día' : 'días';
-        const startDate = orderData.metadata?.order_fecha_inicio || orderData.order_fecha_inicio || 'N/A';
-        const endDate = orderData.metadata?.order_fecha_termino || orderData.order_fecha_termino || 'N/A';
+        const numJornadas = parseInt(
+          orderData.metadata?.num_jornadas ||
+            orderData.num_jornadas?.toString() ||
+            "1",
+        );
+        const jornadasText = numJornadas === 1 ? "día" : "días";
+        const startDate =
+          orderData.metadata?.order_fecha_inicio ||
+          orderData.order_fecha_inicio ||
+          "N/A";
+        const endDate =
+          orderData.metadata?.order_fecha_termino ||
+          orderData.order_fecha_termino ||
+          "N/A";
 
         // Generate email HTML
         const emailHtml = `
@@ -455,98 +546,136 @@ Descarga el detalle del pedido aquí
 
         const subject = `✅ Presupuesto Generado - ${projectName} (Orden #${orderId})`;
 
-        console.log('📧 Preparing budget email delivery', {
+        console.log("📧 Preparing budget email delivery", {
           requestId: routeRequestId,
           hasCustomerEmail: !!customerEmail,
           order_id: orderId,
           project_name: projectName,
-          hasPdfUrl: !!finalPdfUrl
+          hasPdfUrl: !!finalPdfUrl,
         });
 
         // Send customer email with download link via Cloudflare Worker
         const requestId = routeRequestId;
-        console.log('📧 Sending budget email to customer via Worker', { requestId, deliveryType: 'budget_generated' });
-        const customerSend = await sendEmailViaWorker(customerEmail, subject, emailHtml, undefined, requestId);
+        console.log("📧 Sending budget email to customer via Worker", {
+          requestId,
+          deliveryType: "budget_generated",
+        });
+        const customerSend = await sendEmailViaWorker(
+          customerEmail,
+          subject,
+          emailHtml,
+          undefined,
+          requestId,
+        );
         if (!customerSend.success) {
-          throw new Error(customerSend.error || 'Worker failed to send email');
+          throw new Error(customerSend.error || "Worker failed to send email");
         }
 
-        console.log('✅ Email notification sent successfully via Worker');
+        console.log("✅ Email notification sent successfully via Worker");
 
         // Send admin backup (non-blocking) with download link
         try {
           const adminSubject = `[RESPALDO ORDEN] ${subject}`;
-          console.log('📧 Sending admin backup via Worker', { requestId, deliveryType: 'budget_admin_backup' });
+          console.log("📧 Sending admin backup via Worker", {
+            requestId,
+            deliveryType: "budget_admin_backup",
+          });
 
           const adminSend = await sendEmailViaWorker(
-            settings.contact.adminNotificationEmail || DEFAULT_SETTINGS.contact.adminNotificationEmail,
+            settings.contact.adminNotificationEmail ||
+              DEFAULT_SETTINGS.contact.adminNotificationEmail,
             adminSubject,
             emailHtml,
             undefined,
-            requestId
+            requestId,
           );
 
           if (adminSend.success) {
-            console.log('✅ Admin backup sent successfully');
+            console.log("✅ Admin backup sent successfully");
           } else {
-            logBudgetEmailFailure(console, requestId, 'budget_admin_backup', 'worker_delivery_failed');
+            logBudgetEmailFailure(
+              console,
+              requestId,
+              "budget_admin_backup",
+              "worker_delivery_failed",
+            );
           }
         } catch (adminError) {
-          logBudgetEmailFailure(console, requestId, 'budget_admin_backup', 'worker_delivery_exception');
+          logBudgetEmailFailure(
+            console,
+            requestId,
+            "budget_admin_backup",
+            "worker_delivery_exception",
+          );
         }
-        
       } catch (emailError) {
-        logBudgetEmailFailure(console, routeRequestId, 'budget_customer_email', 'worker_delivery_exception');
-        emailWarning = 'El presupuesto se generó, pero no se pudo enviar el correo al cliente.';
+        logBudgetEmailFailure(
+          console,
+          routeRequestId,
+          "budget_customer_email",
+          "worker_delivery_exception",
+        );
+        emailWarning =
+          "El presupuesto se generó, pero no se pudo enviar el correo al cliente.";
       }
     } else if (sendEmail) {
-      console.warn('⚠️ Email requested but no billing email found in order data');
+      console.warn(
+        "⚠️ Email requested but no billing email found in order data",
+      );
     }
 
     // If no R2 URL, provide base64 fallback
     if (!finalPdfUrl) {
-      console.log('📄 No R2 URL available, using base64 fallback');
-      const base64PDF = Buffer.from(pdfBuffer).toString('base64');
+      console.log("📄 No R2 URL available, using base64 fallback");
+      const base64PDF = Buffer.from(pdfBuffer).toString("base64");
       finalPdfUrl = `data:application/pdf;base64,${base64PDF}`;
     }
 
-    return new Response(JSON.stringify({
-      success: true,
-      message: 'Presupuesto generado exitosamente',
-      ...(emailWarning ? { warning: emailWarning } : {}),
-      pdf_url: finalPdfUrl,
-      pdfUrl: finalPdfUrl,
-      direct_pdf_url: `${new URL(request.url).origin}/budget-pdf/${orderId}.pdf`, // Direct PDF access for testing
-      metadata: {
-        order_id: orderId,
-        pdfType: 'budget',
-        generatedAt: new Date().toISOString(),
-        projectName: orderData.metadata?.order_proyecto || orderData.order_proyecto,
-        totalAmount: orderData.metadata?.calculated_total || orderData.calculated_total,
-        numJornadas: orderData.metadata?.num_jornadas || orderData.num_jornadas,
-        hasLineItems: (orderData.line_items?.length || 0) > 0,
-        hasCoupon: (orderData.coupon_lines?.length || 0) > 0,
-        pdfValidation: {
-          size: pdfBuffer.byteLength,
-          header: pdfHeaderString,
-          isValid: pdfHeaderString.startsWith('%PDF')
-        }
-      }
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
-
+    return new Response(
+      JSON.stringify({
+        success: true,
+        message: "Presupuesto generado exitosamente",
+        ...(emailWarning ? { warning: emailWarning } : {}),
+        pdf_url: finalPdfUrl,
+        pdfUrl: finalPdfUrl,
+        direct_pdf_url: `${new URL(request.url).origin}/budget-pdf/${orderId}.pdf`, // Direct PDF access for testing
+        metadata: {
+          order_id: orderId,
+          pdfType: "budget",
+          generatedAt: new Date().toISOString(),
+          projectName:
+            orderData.metadata?.order_proyecto || orderData.order_proyecto,
+          totalAmount:
+            orderData.metadata?.calculated_total || orderData.calculated_total,
+          numJornadas:
+            orderData.metadata?.num_jornadas || orderData.num_jornadas,
+          hasLineItems: (orderData.line_items?.length || 0) > 0,
+          hasCoupon: (orderData.coupon_lines?.length || 0) > 0,
+          pdfValidation: {
+            size: pdfBuffer.byteLength,
+            header: pdfHeaderString,
+            isValid: pdfHeaderString.startsWith("%PDF"),
+          },
+        },
+      }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   } catch (error) {
-    console.error('💥 Error in budget PDF generation API:', error);
-    
-    return new Response(JSON.stringify({
-      success: false,
-      message: 'Error interno del servidor',
-      error: error instanceof Error ? error.message : 'Error desconocido'
-    }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    console.error("💥 Error in budget PDF generation API:", error);
+
+    return new Response(
+      JSON.stringify({
+        success: false,
+        message: "Error interno del servidor",
+        error: error instanceof Error ? error.message : "Error desconocido",
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   }
 };

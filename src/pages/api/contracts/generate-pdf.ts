@@ -12,6 +12,7 @@ import {
 } from "../../../lib/rateLimit";
 import { TransactionalEmailService } from "../../../services/transactionalEmailService";
 import { isFrontendApiKeyOrAdmin } from "../../../lib/serverApiAuth";
+import { createWorkerAuthHeaders } from "../../../lib/emailWorkerService";
 
 /**
  * Internal User Contract PDF Generation API using React-PDF
@@ -171,6 +172,7 @@ export const POST: APIRoute = async (context) => {
         const uploadResponse = await fetch(`${workerUrl}/upload-file-only`, {
           method: "POST",
           body: formData,
+          headers: createWorkerAuthHeaders(),
         });
 
         console.log("📤 Upload response status:", uploadResponse.status);
