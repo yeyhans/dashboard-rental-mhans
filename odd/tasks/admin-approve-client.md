@@ -17,11 +17,13 @@ Engram mirror `odd/admin-approve-client/tasks`. Dashboard only; no DB migration,
 ## Tasks
 
 - T1 — S4 — extract contract generate+upload into a service that throws on upload failure; endpoint returns error — commit: a813254 (done; service API `generateUserContract(userId, userData, {uploadToR2})`, `UserContractError`)
-- T2 — S2, S3, S5 — approve endpoint + ClientApprovalService + "Aprobar" button + status refresh — commit: pending
-- T3 — S1-S5 — independent verify (Risk item 2: new admin-guarded write endpoint) — pending
+- T2 — S2, S3, S5 — approve endpoint + ClientApprovalService + "Aprobar" button + status refresh — commit: 74388e7, fixes 3c664a4 (done)
+- T3 — S1-S5 — independent verify (Risk item 2: new admin-guarded write endpoint) — done: S1-S5 met on 3c664a4 (focused 172 passed; full suite only pre-existing failures; tsc unavailable)
 
 ## Log
 
 - L1. User (verbatim): "recientemente hize un cambio por que no podia subir documentacion de los usuarios como administrador, necesito que asegures que el flujo sea correcto e incluye un boton para que el administrador pueda aprobar a los usuarios. Por ejemplo se valido "Francisco irribarra" el ultimo registrado pero no pudo realizar solicitudes el cliente por que su cuenta aun aparece en revision. Creo que el unico que faltaba era la firma. ODD"
 - L2. Exploration: no approval column exists; frontend gate = contract + terms (client-side only, `frontend/src/pages/api/orders.ts` does not check). Admin firma upload only writes `url_firma`; the contract is generated only by "Regenerar contrato", which swallows worker upload failures. Uncommitted WIP added worker auth headers (`createWorkerAuthHeaders`) to contract/budget uploads — likely root cause of failed contract uploads.
 - L3. User decisions: button = generate contract + accept terms (no DB/frontend change); user will approve Francisco with the new button after deploy; commit the WIP first as its own commit (4c58f8f).
+- L4. Verify round 1 (static): approval replayed full profile snapshot, zero-row update returned success, no firma upload in DocumentUploadSection, non-decimal IDs accepted, Regenerar render/invalid-PDF errors changed 500->502. Fixed in 3c664a4 (contract-only persist, `.select` row check, firma PNG/JPEG upload client+server with magic bytes, strict ID, 500 restored).
+- L5. Verify round 2: S1-S5 met. Live worker/Supabase and the production account (Francisco) not exercised; user will approve him with the new button after deploy. TypeScript not installed locally.
